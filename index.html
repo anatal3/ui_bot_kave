@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://developer.eitaa.com/eitaa-web-app.js"></script>
+<title>ثبت‌نام دوره‌ها</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<style>
+:root{color-scheme:light;--g:#0f4a30;--gold:linear-gradient(135deg,#8a6a1c,#f8e08e 35%,#b8922c 60%,#fbe9a0 80%,#8a6a1c);--ink:#12352a}
+body{margin:0;background:linear-gradient(#bcd3c9,#ece5d3 45%,#bcd3c9);background-attachment:fixed;color:var(--ink);font:15px/1.8 Vazirmatn,Tahoma,sans-serif}
+header,footer{background:linear-gradient(#1d6342,#0c3a26);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px}
+header{border-bottom:3px solid #c9a23c;position:sticky;top:0;z-index:2}footer{border-top:2px solid #c9a23c;font-size:12px}
+header img{width:46px;height:46px;border-radius:11px;background:#fff;object-fit:contain}h1{font-size:15px;margin:0;text-align:center}
+main{max-width:520px;margin:auto;padding:14px;min-height:75vh}
+.frame{padding:9px;border-radius:26px;background:var(--gold);box-shadow:0 8px 20px #0005;margin-bottom:12px}
+.frame>div,.frame>img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:18px;background:radial-gradient(#1b4e9b,#07152e)}
+.b1{width:72%;margin:auto;background:linear-gradient(#1f6a6e,#103f45);color:#fff;text-align:center;border-radius:14px 14px 0 0;font-weight:700;padding:6px}
+.b2{background:var(--gold);text-align:center;border-radius:0 0 14px 14px;font-weight:700;margin:0 18px 16px;padding:3px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+.grid button{aspect-ratio:1/1.05;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#fff;font-size:12px;font-weight:700;border:1px solid #fff5;border-radius:18px;box-shadow:inset 0 18px 20px #fff3,inset 0 -18px 24px #0006,0 6px 12px #0004}
+.grid button *{pointer-events:none}.grid i{font-style:normal;font-size:34px;filter:sepia(1) saturate(4) drop-shadow(0 2px 1px #0008)}
+article{background:#fffdf6;border:2px solid #c9a23c;border-radius:18px;padding:12px 14px;margin:12px 0;box-shadow:0 6px 14px #0002;overflow-wrap:anywhere}
+article p{margin:4px 0;white-space:pre-line}article>img{width:100%;border-radius:12px;max-height:230px;object-fit:cover}
+h2{font-size:17px;margin:0}small{display:block;opacity:.75}
+button,input,textarea,select{font:inherit;border-radius:12px;border:1px solid #9b8a55;padding:8px 12px;background:#fffdf6;color:var(--ink)}
+input,textarea,select{width:100%;box-sizing:border-box;margin:4px 0}label{display:block;margin-top:8px;font-weight:700}
+button{min-height:42px;cursor:pointer;touch-action:manipulation}
+table{width:100%;border-collapse:separate;border-spacing:3px;table-layout:fixed;text-align:center}
+.cal{background:#fffdf6;border:2px solid #c9a23c;border-radius:16px;padding:8px}
+.cal td button{width:100%;padding:0;min-height:38px;border-color:#d8cda4}.cal td:last-child button{color:#b3261e}
+.cal td button.today{border:2px solid #b8922c;font-weight:700}.cal td button.sel{background:#0f4a30;color:#fff}
+input[readonly]:not(:placeholder-shown){direction:ltr;text-align:right}
+.cal .row[dir=ltr]{justify-content:center}
+.cal .row{display:flex;align-items:center;justify-content:space-between;gap:6px}.cal select{width:auto}
+button.p{background:linear-gradient(#237450,#0f4a30);border-color:#c9a23c;color:#fff}
+nav{display:flex;gap:6px;flex-wrap:wrap}progress{width:100%;accent-color:#b8922c}
+</style>
+</head>
+<body>
+<header><img id="logo" src="/logo.png" alt=""><h1 id="head">بسیج: برنامه ها و فعالیت ها</h1><button type="button" class="p" onclick="home()" aria-label="صفحه اصلی">⌂</button></header>
+<div id="msg" hidden style="position:sticky;top:70px;z-index:3;background:#f6d365;color:#000;padding:8px 12px;border-radius:10px;margin:8px 0"></div>
+<main id="main">در حال بارگذاری…</main>
+<footer><span>کلیه حقوق محفوظ است</span><span id="who"></span></footer>
+<script>
+// آدرس Worker (بدون / آخر). بعد از دیپلوی اینجا بگذارید
+const API = 'https://eitaa-register.NAME.workers.dev';
+const W = window.Eitaa && window.Eitaa.WebApp;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const FA = { pending: 'در انتظار بررسی', approved: 'تأیید شده', rejected: 'رد شده' };
+let D;
+// پیام‌ها داخل صفحه نشان داده می‌شوند، چون ممکن است alert در ایتا دیده نشود
+const msg = (t) => { const m = $('#msg'); m.textContent = t; m.hidden = !t; };
+window.onerror = (t) => msg('خطا: ' + t);
+const acts = [];
+const btn = (label, fn, cls = '') => `<button type="button" class="${cls}" onclick="run(${acts.push(fn) - 1}, this)">${label}</button>`;
+// رویداد مستقیم روی خود دکمه (سازگارتر با وب‌ویوی موبایل)
+let wrote = false;
+window.run = async function (i, el) {
+  wrote = false;
+  msg('در حال انجام…');
+  el.disabled = true;
+  try {
+    await acts[i]();
+    if ($('#msg').textContent === 'در حال انجام…') msg(wrote ? 'انجام شد ✅' : '');
+  } catch (x) { msg('انجام نشد ❌ دلیل: ' + (x.message || x)); }
+  el.disabled = false;
+};
+async function api(path, body, retry = !body) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 25000);
+  let r;
+  try {
+    r = await fetch(API + '/api/' + path, {
+      method: body ? 'POST' : 'GET',
+      signal: stop.signal,
+      headers: { 'x-init-data': W ? W.initData : '', 'content-type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+  } catch (x) {
+    if (retry) return api(path, body, false); // فقط خواندن دوباره تکرار می‌شود
+    const why = stop.signal.aborted ? 'سرور دیر پاسخ داد' : 'ارتباط با سرور برقرار نشد (اینترنت یا فیلتر workers.dev)';
+    throw Error(why + (body ? '. ممکن است ثبت شده باشد؛ قبل از تلاش دوباره بررسی کنید' : ''));
+  } finally { clearTimeout(timer); }
+  const d = await r.json().catch(() => { throw Error('پاسخ نامعتبر از سرور، کد ' + r.status); });
+  if (!r.ok) throw Error(d.error);
+  if (body) wrote = true;
+  if (d.note) msg('انجام شد، ولی پیام ایتا ارسال نشد. دلیل: ' + d.note);
+  return d;
+}
+// متن خودکار اطلاعیه دوره
+function announce(c) {
+  const day = (t) => new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(t);
+  const n = (x) => x.toLocaleString('fa-IR');
+  const lines = [`📚 ثبت‌نام دوره «${c.title}»`];
+  if (c.description) lines.push('', c.description);
+  lines.push('');
+  if (c.start_ts > Date.now()) lines.push(`🟢 شروع ثبت‌نام: ${day(c.start_ts)}`);
+  if (c.end_ts) {
+    const left = Math.ceil((c.end_ts - Date.now()) / 864e5);
+    lines.push(`⏳ مهلت ثبت‌نام تا ${day(c.end_ts)}` + (left > 0 ? ` (حدود ${n(left)} روز دیگر)` : ''));
+  } else lines.push('⏳ ثبت‌نام بدون مهلت زمانی است.');
+  lines.push(c.capacity ? `👥 ظرفیت ${n(c.capacity)} نفر، ${n(Math.max(c.capacity - c.used, 0))} جای خالی` : '👥 ظرفیت نامحدود');
+  if (c.closed && !(c.start_ts > Date.now())) lines.push(`⛔ ${c.closed}`);
+  else if (D.appLink) lines.push('', 'برای ثبت‌نام بزنید:', `${D.appLink}?startapp=${c.id}&btn=ثبت‌نام`);
+  return lines.join('\n');
+}
+function share(c) {
+  show((D.images['c' + c.id] ? `<img src="${img('c' + c.id)}" alt="" style="width:100%;border-radius:12px">` : '') + `<textarea id="ann" rows="14">${esc(announce(c))}</textarea>` +
+    btn('کپی متن', async () => {
+      const t = $('#ann'); t.select();
+      if (!document.execCommand('copy')) await navigator.clipboard.writeText(t.value);
+      msg('متن کپی شد ✅');
+    }, 'p') + ' ' + btn('ارسال برای خودم', () => api('admin/announce', { text: $('#ann').value })) +
+    ' ' + btn('ارسال به کانال با عکس', () => api('admin/channel', { id: c.id, text: $('#ann').value }), 'p') +
+    (D.appLink ? '' : '<p>برای افزودن لینک ثبت‌نام، APP_LINK را در wrangler.toml تنظیم کنید.</p>'));
+}
+const show = (html) => { $('#main').innerHTML = html; scrollTo(0, 0); };
+const load = async () => (D = await api('home'));
+
+const img = (k) => `${API}/api/img?k=${k}&v=${D.images[k]}`;
+const tile = (icon, label, color, fn) => `<button type="button" style="background-color:${color}" onclick="run(${acts.push(fn) - 1}, this)"><i>${icon}</i><span>${label}</span></button>`;
+async function home() {
+  await load();
+  const t = D.texts;
+  if (t.title) $('#head').textContent = t.title;
+  if (D.images.logo) $('#logo').src = img('logo');
+  $('#who').textContent = `شناسه شما: ${D.me.id} (نسخه ۸)`;
+  show(`<div class="frame">${D.images.hero ? `<img src="${img('hero')}" alt="">` : '<div></div>'}</div>
+<div class="b1">${esc(t.line1 || 'ثبت‌نام دوره‌ها')}</div><div class="b2">${esc(t.line2 || 'ویژه برنامه های جهادی و فرهنگی')}</div>
+<div class="grid">${tile('📚', 'دوره‌ها', '#2f6b45', courses)}${tile('👤', 'ثبت‌نام‌های من', '#4f8f6c', mine)}${D.me.admin
+    ? tile('📝', 'بررسی', '#94320f', () => list('status=pending')) + tile('⚙️', 'مدیریت', '#1d3a7a', manage) + tile('🖼', 'ظاهر', '#6f6a5c', look) : ''}</div>`);
+}
+async function courses() {
+  await load();
+  show(D.courses.map((c) => `<article>${D.images['c' + c.id] ? `<img src="${img('c' + c.id)}" alt="">` : ''}<h2>${esc(c.title)}</h2><p>${esc(c.description)}</p>
+<small>${c.capacity ? `${Math.max(c.capacity - c.used, 0)} جای خالی از ${c.capacity}` : 'ظرفیت نامحدود'}</small>
+${c.end_txt && c.end_txt !== '-' ? `<small>مهلت: ${esc(c.end_txt)}</small>` : ''}
+${c.capacity ? `<progress max="${c.capacity}" value="${c.used}"></progress>` : ''}
+${c.closed ? `<small>${esc(c.closed)}</small>` : btn('ثبت‌نام در این دوره', () => form(c), 'p')}</article>`).join('') || '<p>فعلاً دوره‌ای باز نیست.</p>');
+}
+// کوچک‌کردن عکس در خود گوشی پیش از آپلود
+async function upload(key, inputId) {
+  const file = $('#' + inputId).files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const pic = new Image();
+  await new Promise((ok, no) => { pic.onload = ok; pic.onerror = () => no(Error('این فایل عکس قابل خواندن نیست')); pic.src = url; });
+  const max = key === 'logo' ? 200 : 1000;
+  const k = Math.min(1, max / Math.max(pic.width, pic.height));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(pic.width * k); cv.height = Math.round(pic.height * k);
+  cv.getContext('2d').drawImage(pic, 0, 0, cv.width, cv.height);
+  URL.revokeObjectURL(url);
+  await api('admin/asset', { key, data: key === 'logo' ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', 0.8) });
+}
+const picker = (id, label) => `<label>${label}<input type="file" accept="image/*" id="${id}"></label>`;
+function look() {
+  const t = D.texts;
+  const f = [['title', 'عنوان بالای صفحه'], ['line1', 'خط اول بنر'], ['line2', 'خط دوم بنر']];
+  show(f.map(([k, l]) => `<label>${l}<input id="${k}" value="${esc(t[k] || '')}"></label>`).join('') +
+    picker('logoFile', 'لوگو') + picker('heroFile', 'عکس قاب اصلی') +
+    btn('ذخیره ظاهر', async () => {
+      const data = Object.fromEntries(f.map(([k]) => [k, $('#' + k).value.trim()]));
+      await api('admin/asset', { key: 'texts', data: JSON.stringify(data) });
+      await upload('logo', 'logoFile');
+      await upload('hero', 'heroFile');
+      await home();
+    }, 'p') + ' ' + btn('حذف عکس قاب', async () => { await api('admin/asset', { key: 'hero' }); await home(); }));
+}
+async function mine() {
+  await load();
+  show(D.mine.map((r) => `<article><h2>${esc(r.title)}</h2><p>${FA[r.status]}\nکد پیگیری: ${r.tracking_code}</p></article>`).join('') || 'هنوز ثبت‌نامی ندارید.');
+}
+function form(c) {
+  const f = [['full_name', 'نام و نام خانوادگی'], ['nid', 'کد ملی'], ['phone', 'شماره موبایل'], ['city', 'شهر'], ['email', 'ایمیل (اختیاری)']];
+  show(`<h2>${esc(c.title)}</h2>` + f.map(([k, l]) => `<input id="${k}" placeholder="${l}">`).join('') +
+    btn('ارسال ثبت‌نام', async () => {
+      try { W.requestWriteAccess(() => {}); } catch (x) {}
+      const body = { course: c.id };
+      f.forEach(([k]) => (body[k] = $('#' + k).value));
+      const r = await api('register', body);
+      show(`<article><h2>ثبت‌نام ارسال شد</h2><p>کد پیگیری: ${r.code}</p></article>`);
+    }, 'p'));
+}
+async function list(query) {
+  const rows = await api('admin/list?' + query);
+  const act = (path, body) => async () => { await api(path, body); await list(query); };
+  show('<input id="q" placeholder="کد پیگیری، کد ملی یا موبایل">' +
+    btn('جستجو', () => list('q=' + encodeURIComponent($('#q').value))) +
+    (rows.map((r) => `<article><h2>${esc(r.full_name)}</h2>
+<p>${esc(r.title)}\n${r.national_id}، ${r.phone}\n${esc(r.city)} ${esc(r.email)}\n${r.tracking_code}، ${FA[r.status]}</p>
+<nav>${btn('تأیید', act('admin/decide', { id: r.id, status: 'approved' }), 'p')}${btn('رد', act('admin/decide', { id: r.id, status: 'rejected' }))}
+${btn('حذف', () => confirmDo('این ثبت‌نام حذف شود؟', act('admin/delete', { id: r.id })))}</nav></article>`).join('') || '<p>موردی نیست.</p>'));
+}
+function confirmDo(text, fn) {
+  show(`<p>${text}</p>` + btn('بله، حذف شود', fn, 'p') + ' ' + btn('انصراف', home));
+}
+async function manage() {
+  await load();
+  show(btn('دوره جدید', () => edit({ is_active: 1 }), 'p') + ' ' +
+    btn('آزمایش ارسال پیام', async () => { if (!(await api('admin/test')).note) msg('پیام آزمایشی ارسال شد ✅'); }) +
+    D.courses.map((c) => `<article><h2>${esc(c.title)}</h2><p>${c.is_active ? 'فعال' : 'غیرفعال'}، ${c.used} ثبت‌نام فعال</p>
+<nav>${btn('متن اطلاعیه', () => share(c), 'p')}${btn('ویرایش', () => edit(c))}${Object.keys(FA).map((s) => btn(FA[s], () => list(`status=${s}&c=${c.id}`))).join('')}
+${btn('دانلود CSV', async () => W.openLink((await api('admin/csv?c=' + c.id)).url))}
+${btn('حذف دوره', () => confirmDo('دوره و همه ثبت‌نام‌هایش حذف شوند؟', async () => { await api('admin/delete', { course: c.id }); await manage(); }))}</nav></article>`).join(''));
+}
+function edit(c) {
+  const v = (k) => esc(c[k] || '');
+  show(`<input id="title" placeholder="عنوان" value="${v('title')}">
+<textarea id="description" placeholder="توضیحات">${v('description')}</textarea>
+<input id="capacity" placeholder="ظرفیت (خالی یعنی نامحدود)" value="${v('capacity')}">
+${dateField('start_txt', 'شروع ثبت‌نام', v('start_txt'))}
+${dateField('end_txt', 'پایان ثبت‌نام', v('end_txt'))}
+<select id="is_active"><option value="1">فعال</option><option value="0" ${c.is_active ? '' : 'selected'}>غیرفعال</option></select>` + picker('cover', 'عکس دوره') +
+    (D.images['c' + c.id] ? `<img src="${img('c' + c.id)}" alt="" style="width:100%;border-radius:12px">` +
+      btn('حذف عکس دوره', async () => { await api('admin/asset', { key: 'c' + c.id }); await manage(); }) + ' ' : '') +
+    btn('ذخیره دوره', async () => {
+      const body = { id: c.id, is_active: +$('#is_active').value };
+      ['title', 'description', 'capacity', 'start_txt', 'end_txt'].forEach((k) => (body[k] = $('#' + k).value));
+      const { id } = await api('admin/course', body);
+      c.id = id; // اگر آپلود عکس شکست خورد، دوره تکراری ساخته نشود
+      await upload('c' + id, 'cover');
+      await manage();
+      msg('دوره ذخیره شد ✅');
+      const saved = D.courses.find((x) => x.id === id);
+      share(saved); // متن اطلاعیه خودکار ساخته می‌شود
+    }, 'p'));
+}
+// تقویم شمسی انتخاب تاریخ
+const MONTHS = 'فروردین اردیبهشت خرداد تیر مرداد شهریور مهر آبان آذر دی بهمن اسفند'.split(' ');
+const jf = new Intl.DateTimeFormat('en-US-u-ca-persian', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' });
+const jparts = (t) => Object.fromEntries(jf.formatToParts(t).map((p) => [p.type, parseInt(p.value)]));
+const newYear = (jy) => { let t = Date.UTC(jy + 621, 2, 15); while (jparts(t).month !== 1 || jparts(t).day !== 1) t += 864e5; return t; };
+const two = (n) => String(n).padStart(2, '0');
+const fa = (n) => n.toLocaleString('fa-IR', { useGrouping: false });
+let cal;
+const dateField = (id, label, value) => `<label>${label}</label>
+<input id="${id}" readonly value="${value === '-' ? '' : value}" placeholder="بدون محدودیت (برای انتخاب بزنید)" onclick="calOpen('${id}')"><div id="cal_${id}"></div>`;
+window.calOpen = (id) => {
+  if (cal) $('#cal_' + cal.id).innerHTML = '';
+  const m = $('#' + id).value.match(/^(\d+)\/(\d+)\/(\d+)(?: (\d+):(\d+))?/);
+  const now = jparts(Date.now() + 126e5); // وقت تهران
+  const end = id === 'end_txt';
+  cal = { id, now, y: m ? +m[1] : now.year, m: m ? +m[2] : now.month, d: m ? +m[3] : 0,
+    h: m && m[4] ? +m[4] : end ? 23 : 8, min: m && m[5] ? +m[5] : end ? 59 : 0 };
+  calDraw();
+};
+const calSet = () => { if (cal.d) $('#' + cal.id).value = `${cal.y}/${two(cal.m)}/${two(cal.d)} ${two(cal.h)}:${two(cal.min)}`; };
+window.calMove = (step) => {
+  cal.m += step; cal.d = 0;
+  if (cal.m > 12) { cal.m = 1; cal.y++; }
+  if (cal.m < 1) { cal.m = 12; cal.y--; }
+  calDraw();
+};
+window.calPick = (d) => { cal.d = d; calSet(); calDraw(); };
+window.calTime = (key, value) => { cal[key] = +value; calSet(); };
+window.calClose = (clear) => { if (clear) $('#' + cal.id).value = ''; $('#cal_' + cal.id).innerHTML = ''; cal = null; };
+function calDraw() {
+  const { y, m, d, now } = cal;
+  const first = newYear(y) + (m < 8 ? (m - 1) * 31 : 186 + (m - 7) * 30) * 864e5;
+  const days = m < 7 ? 31 : m < 12 ? 30 : Math.round((newYear(y + 1) - newYear(y)) / 864e5) - 336;
+  const cells = Array((new Date(first).getUTCDay() + 1) % 7).fill('<td></td>');
+  for (let i = 1; i <= days; i++) {
+    const cls = i === d ? 'sel' : y === now.year && m === now.month && i === now.day ? 'today' : '';
+    cells.push(`<td><button type="button" class="${cls}" onclick="calPick(${i})">${fa(i)}</button></td>`);
+  }
+  let rows = '';
+  while (cells.length) rows += `<tr>${cells.splice(0, 7).join('')}</tr>`;
+  const options = (list, sel) => [...new Set([...list, sel])].sort((a, b) => a - b)
+    .map((n) => `<option value="${n}" ${n === sel ? 'selected' : ''}>${two(n)}</option>`).join('');
+  $('#cal_' + cal.id).innerHTML = `<div class="cal"><div class="row">
+<button type="button" onclick="calMove(-1)">ماه قبل</button><b>${MONTHS[m - 1]} ${fa(y)}</b><button type="button" onclick="calMove(1)">ماه بعد</button></div>
+<table><tr>${['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].map((x) => `<th>${x}</th>`).join('')}</tr>${rows}</table>
+<div class="row" dir="ltr"><select onchange="calTime('h', this.value)">${options([...Array(24).keys()], cal.h)}</select>:<select onchange="calTime('min', this.value)">${options([0, 15, 30, 45, 59], cal.min)}</select><span dir="rtl">ساعت</span></div>
+<div class="row"><button type="button" class="p" onclick="calClose()">تأیید</button><button type="button" onclick="calClose(true)">بدون محدودیت</button></div></div>`;
+}
+if (W) { W.ready(); if (W.expand) W.expand(); }
+home().then(() => {
+  // اگر از لینک اطلاعیه آمده باشد، فرم همان دوره باز می‌شود
+  const id = W && W.initDataUnsafe && W.initDataUnsafe.start_param;
+  const c = D.courses.find((x) => String(x.id) === id);
+  if (c && !c.closed) form(c);
+}).catch((e) => show('انجام نشد ❌ دلیل: ' + esc(e.message)));
+</script>
+</body>
+</html>
